@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scheme check and open audit ledger</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+:root{--ink:#1b2340;--muted:#556080;--paper:#f4f6fa;--card:#fff;--line:#d5dbea;--indigo:#2d3a8c;--gold:#d98e04;--ok:#1f7a4d;--okbg:#e4f4ec;--bad:#b3261e;--badbg:#fbe9e7;--warn:#8a5a00;--warnbg:#fff3d6;--font:"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#e8ecfa;--muted:#a3adcc;--paper:#12162b;--card:#1b2140;--line:#323a63;--indigo:#8fa0ff;--gold:#f0b13a;--ok:#6ad39c;--okbg:#16352a;--bad:#ff9a90;--badbg:#3b1d1b;--warn:#f3c56b;--warnbg:#3a2d10}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.55 var(--font)}
+body>header{background:var(--indigo);color:#fff;padding:20px 20px 0}
+@media (prefers-color-scheme:dark){body>header{background:#232a55}}
+body>header h1{margin:0;font-size:1.5rem;max-width:60ch}body>header p{margin:4px 0 14px;opacity:.85;max-width:70ch}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:transparent;color:#fff;border:0;padding:10px 16px;font:inherit;border-radius:8px 8px 0 0;cursor:pointer}
+nav button[aria-selected=true]{background:var(--paper);color:var(--ink);font-weight:700}
+main{max-width:1100px;margin:0 auto;padding:20px}section[hidden]{display:none}
+h2{font-size:1.25rem;margin:0 0 8px}h3{font-size:1.05rem;margin:16px 0 6px}
+.grid{display:grid;gap:20px;grid-template-columns:1fr}@media (min-width:900px){.grid.two{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}}
+.panel,.scheme,.block{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.scheme{padding:14px;margin-bottom:12px}
+label{display:block;font-weight:700;font-size:.92rem;margin:10px 0 3px}
+input,select,textarea{width:100%;font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:8px}
+textarea{min-height:110px;resize:vertical}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 12px}
+.btn{font:inherit;font-weight:700;background:var(--indigo);color:#fff;border:2px solid var(--indigo);border-radius:6px;padding:8px 16px;cursor:pointer;margin:12px 8px 0 0}
+@media (prefers-color-scheme:dark){.btn{color:#12162b}}
+.btn.alt{background:transparent;color:var(--indigo)}.btn:disabled{opacity:.55;cursor:wait}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.hint,.small{color:var(--muted);font-size:.9rem;margin:4px 0}
+.notice{border-left:4px solid var(--gold);background:var(--warnbg);color:var(--warn);padding:8px 12px;border-radius:4px;margin:10px 0;font-size:.95rem}
+.m{display:grid;grid-template-columns:70px 100px 1fr auto;gap:8px;margin-bottom:6px}.m .btn{margin:0}
+.checks{display:flex;flex-wrap:wrap;gap:4px 16px}.checks label{font-weight:400;display:flex;gap:6px;align-items:center;margin:2px 0}.checks input{width:auto}
+.badge{display:inline-block;font-weight:700;font-size:.85rem;padding:2px 10px;border-radius:99px;border:1px solid currentColor}
+.eligible{color:var(--ok);background:var(--okbg)}.not_eligible{color:var(--bad);background:var(--badbg)}.needs_info,.already_receiving{color:var(--warn);background:var(--warnbg)}
+.sh{display:flex;justify-content:space-between;gap:10px;align-items:start}.sh h3{margin:0}
+ul.rules{list-style:none;padding:0;margin:10px 0}ul.rules li{display:grid;grid-template-columns:5.5rem 1fr;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
+ul.rules ul{grid-column:1/-1;margin:4px 0 0 1rem;padding:0;list-style:none}
+.r-pass{color:var(--ok);font-weight:700}.r-fail{color:var(--bad);font-weight:700}.r-unknown{color:var(--warn);font-weight:700}
+details{margin-top:6px}summary{cursor:pointer;font-weight:700}
+.banner{padding:12px 14px;border-radius:8px;font-weight:700;margin:12px 0}.banner.ok{background:var(--okbg);color:var(--ok)}.banner.bad{background:var(--badbg);color:var(--bad)}
+.chain{position:relative;margin:14px 0;padding-left:34px}.chain:before{content:"";position:absolute;left:12px;top:0;bottom:0;width:4px;background:var(--indigo);border-radius:2px}
+.block{position:relative;padding:10px 12px;margin-bottom:14px}
+.block:before{content:"";position:absolute;left:-28px;top:16px;width:16px;height:16px;border-radius:50%;background:var(--card);border:4px solid var(--indigo)}
+.block.broken{border:2px solid var(--bad);background:var(--badbg)}.block.broken:before{border-color:var(--bad);background:var(--bad)}
+code.h{font:.85rem ui-monospace,Consolas,monospace;background:var(--paper);padding:1px 6px;border-radius:4px;word-break:break-all}
+table{width:100%;border-collapse:collapse;font-size:.92rem}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}.scroll{overflow-x:auto}
+.msg{margin-top:8px;font-weight:700}.msg.bad{color:var(--bad)}.msg.ok{color:var(--ok)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Find the schemes your household can claim, and check the village audit trail yourself</h1>
+  <p>Volunteers and citizens can check eligibility here. Anyone can verify that audit records have not been altered.</p>
+  <nav role="tablist" aria-label="Sections">
+    <button role="tab" aria-selected="true" data-tab="elig">Check eligibility</button>
+    <button role="tab" aria-selected="false" data-tab="ledger">Audit ledger</button>
+    <button role="tab" aria-selected="false" data-tab="staff">Staff</button>
+  </nav>
+</header>
+<main>
+<section id="elig">
+<div class="grid two">
+  <div>
+    <div class="panel">
+      <h2>Type the visit notes</h2>
+      <p class="hint">Write what you learned in plain words. The tool drafts the form below, and you confirm it. Nothing is saved.</p>
+      <textarea id="notes" maxlength="5000" aria-label="Visit notes" placeholder="Village family, SC category. Woman aged 34, her mother 65 years old, daughter 6. Income Rs 8,000 per month. 1.5 acres land. Kutcha house, no LPG, BPL."></textarea>
+      <button class="btn alt" id="parseBtn">Fill the form from notes</button>
+      <div id="parseOut" aria-live="polite"></div>
+    </div>
+    <div class="panel" style="margin-top:20px">
+      <h2>Household details</h2>
+      <p class="hint">Leave a question blank if you do not know. The result will say what is still needed.</p>
+      <div class="row">
+        <div><label for="area">Area</label><select id="area"><option value="">Not sure</option><option value="rural">Village</option><option value="urban">Town or city</option></select></div>
+        <div><label for="income">Yearly income (Rs)</label><input id="income" type="number" min="0"></div>
+        <div><label for="land">Land owned (acres)</label><input id="land" type="number" min="0" step="0.01"></div>
+        <div><label for="cat">Social category</label><select id="cat"><option value="">Not sure</option><option>General</option><option>OBC</option><option>SC</option><option>ST</option></select></div>
+        <div><label for="house">House</label><select id="house"><option value="">Not sure</option><option value="none">No house</option><option value="kutcha">Kutcha</option><option value="semi-pucca">Semi-pucca</option><option value="pucca">Pucca</option></select></div>
+        <div><label for="pension">Monthly pension (Rs)</label><input id="pension" type="number" min="0"></div>
+      </div>
+      <div class="row" id="tri"></div>
+      <label>Schemes the household already receives</label><div class="checks" id="benefits"></div>
+      <label>Family members</label><div id="members"></div>
+      <button class="btn alt" id="addMember" type="button">Add a member</button>
+      <label for="which">Check</label><select id="which"><option value="">All schemes</option></select>
+      <button class="btn" id="checkBtn">Check eligibility</button>
+      <div class="msg bad" id="checkErr" role="alert"></div>
+    </div>
+  </div>
+  <div id="results"><div class="panel"><h2>Results will appear here</h2><p class="hint">Each scheme shows which rules are met, which are not, the documents to carry, and the steps to apply.</p></div></div>
+</div>
+</section>
+
+<section id="ledger" hidden>
+  <div class="panel">
+    <h2>Is this record still the way it was written?</h2>
+    <p class="hint">Every record carries a fingerprint (hash) of its own content and of the record before it. Change anything and every later fingerprint stops matching. Verification recomputes them all, right now, in the server.</p>
+    <button class="btn" id="verifyBtn">Verify integrity</button><button class="btn alt" id="reloadChain">Reload records</button>
+    <div id="verifyOut" aria-live="polite"></div>
+    <p class="small">Latest fingerprint (copy it somewhere you control, such as a notice board, so history cannot be rewritten quietly): <code class="h" id="head">not loaded</code></p>
+  </div>
+  <h3>The chain <span class="small" id="chainCount"></span></h3><div class="chain" id="chain"></div><div id="chainMore"></div>
+  <h3>Entries as they stand now</h3><div class="panel scroll"><table id="entries"></table></div>
+</section>
+
+<section id="staff" hidden>
+  <div class="panel">
+    <h2>Staff access</h2>
+    <label for="key">Access key</label><input id="key" type="password" autocomplete="off" placeholder="Enter your access key">
+    <p class="hint">Workers add and correct their own entries. Officials review flagged entries and sign checkpoints. Officials and admins can read the activity log. The key is kept only for this browser tab.</p>
+  </div>
+  <div class="grid two" style="margin-top:20px">
+    <div class="panel">
+      <h2>Add an audit entry <span class="small">(worker key)</span></h2>
+      <div class="row">
+        <div><label for="e_project">Project ID</label><input id="e_project" maxlength="80"></div>
+        <div><label for="e_pan">Panchayat</label><input id="e_pan" maxlength="80"></div>
+        <div><label for="e_period">Month (YYYY-MM)</label><input id="e_period" placeholder="2026-04" pattern="\d{4}-\d{2}"></div>
+        <div><label for="e_disb">Funds disbursed (Rs)</label><input id="e_disb" type="number" min="0"></div>
+        <div><label for="e_spent">Funds spent (Rs)</label><input id="e_spent" type="number" min="0"></div>
+        <div><label for="e_mp">Milestones planned</label><input id="e_mp" type="number" min="0" step="1"></div>
+        <div><label for="e_mc">Milestones completed</label><input id="e_mc" type="number" min="0" step="1"></div>
+        <div><label for="e_ae">Attendance expected</label><input id="e_ae" type="number" min="0" step="1"></div>
+        <div><label for="e_ap">Attendance present</label><input id="e_ap" type="number" min="0" step="1"></div>
+      </div>
+      <label for="e_rem">Remarks (optional)</label><input id="e_rem" maxlength="500">
+      <button class="btn" id="addEntry">Add entry</button><div class="msg" id="entryMsg" role="status"></div>
+      <h3>Correct an earlier entry</h3>
+      <p class="hint">The original stays in the chain. The correction is added as a new record with your reason. You can only correct entries you submitted.</p>
+      <label for="c_rec">Entry</label><select id="c_rec"></select>
+      <div class="row"><div><label for="c_field">Field</label><select id="c_field"></select></div><div><label for="c_val">New value</label><input id="c_val"></div></div>
+      <label for="c_reason">Reason</label><input id="c_reason" maxlength="500">
+      <button class="btn alt" id="corrBtn">Add correction</button><div class="msg" id="corrMsg" role="status"></div>
+    </div>
+    <div class="panel">
+      <h2>Official review <span class="small">(official key)</span></h2>
+      <button class="btn" id="loadAnom">Load flagged entries</button><button class="btn alt" id="signCp">Sign a checkpoint</button><button class="btn alt" id="loadAct">Show activity log</button>
+      <div class="msg" id="offMsg" role="status"></div><div id="anomList"></div><div id="actOut" class="scroll"></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const short = h => h ? esc(String(h).slice(0, 10)) + "…" : "";
+const inr = v => typeof v === "number" ? v.toLocaleString("en-IN") : esc(v);
+// FastAPI sends detail as a string, a list of strings (our ValueError lists) or a list of {loc,msg} objects (Pydantic).
+const fmt = d => Array.isArray(d) ? d.map(fmt).join("; ") : (d && d.msg) ? (d.loc ? d.loc.filter(x => x !== "body").join(".") + ": " : "") + d.msg : typeof d === "string" ? d : JSON.stringify(d);
+async function api(path, opts = {}) {
+  const headers = {"Content-Type": "application/json"}, k = $("key").value.trim();
+  if (k) headers["X-API-Key"] = k;
+  let r; try { r = await fetch(path, {...opts, headers}); } catch (e) { throw new Error("Cannot reach the server. Is it running?"); }
+  let b = null; try { b = await r.json(); } catch (e) {}
+  if (!r.ok) {
+    let m = b && b.detail !== undefined ? fmt(b.detail) : r.statusText;
+    if (r.status === 401) m = "Enter a valid access key in the Staff tab first.";
+    else if (r.status === 403 && !/correct entries/.test(m)) m = "This key does not have the role needed for this action.";
+    throw new Error(m);
+  }
+  return {b, total: Number(r.headers.get("X-Total-Count")) || 0};
+}
+const J = (p, o) => api(p, o).then(r => r.b);
+const post = (p, data) => J(p, {method: "POST", body: JSON.stringify(data)});
+async function all(path) {            // follow limit/offset until X-Total-Count is reached
+  const out = []; let off = 0, total = 0;
+  do { const r = await api(`${path}${path.includes("?") ? "&" : "?"}limit=500&offset=${off}`); out.push(...r.b); total = r.total; off += 500; if (!r.b.length) break; } while (out.length < total);
+  return out;
+}
+const busy = (btn, fn) => async () => { btn.disabled = true; try { await fn(); } finally { btn.disabled = false; } };
+const msg = (id, ok, t) => { $(id).className = "msg " + (ok ? "ok" : "bad"); $(id).textContent = t; };
+
+/* tabs */
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.setAttribute("aria-selected", x === b));
+  ["elig", "ledger", "staff"].forEach(t => $(t).hidden = t !== b.dataset.tab);
+  if (b.dataset.tab === "ledger") loadLedger().catch(e => $("verifyOut").innerHTML = `<div class="banner bad">${esc(e.message)}</div>`);
+  if (b.dataset.tab === "staff") loadEntries().catch(() => {});
+});
+try { $("key").value = sessionStorage.getItem("key") || ""; } catch (e) {}
+$("key").oninput = () => { try { sessionStorage.setItem("key", $("key").value); } catch (e) {} };
+
+/* eligibility form */
+const TRI = [["income_tax_payer","Anyone pays income tax?"],["govt_employee_in_family","Government employee in family?"],["has_lpg","Has an LPG connection?"],["willing_manual_work","Adult wants manual work?"],["earning_adult_present","Any earning adult?"],["bpl","Below poverty line (BPL)?"]];
+$("tri").innerHTML = TRI.map(([k, q]) => `<div><label for="t_${k}">${q}</label><select id="t_${k}"><option value="">Not sure</option><option value="true">Yes</option><option value="false">No</option></select></div>`).join("");
+function addMember(m = {}) {
+  const d = document.createElement("div"); d.className = "m";
+  d.innerHTML = `<input type="number" min="0" max="120" placeholder="Age" aria-label="Age" value="${esc(m.age ?? "")}">
+    <select aria-label="Gender"><option value="">Gender</option><option value="F">Female</option><option value="M">Male</option></select>
+    <input placeholder="Work (optional)" aria-label="Work" value="${esc(m.occupation ?? "")}">
+    <button class="btn alt" type="button" aria-label="Remove member">Remove</button>`;
+  d.querySelector("select").value = m.gender || "";
+  d.querySelector("button").onclick = () => d.remove();
+  $("members").appendChild(d);
+}
+$("addMember").onclick = () => addMember();
+function resetForm() {
+  ["area","income","land","cat","house","pension"].forEach(i => $(i).value = "");
+  TRI.forEach(([k]) => $("t_" + k).value = "");
+  document.querySelectorAll("#benefits input").forEach(c => c.checked = false);
+  $("members").innerHTML = ""; addMember();
+}
+resetForm();
+function readProfile() {
+  const p = {}, num = id => $(id).value === "" ? undefined : Number($(id).value);
+  if ($("area").value) p.area = $("area").value;
+  if ($("cat").value) p.category = $("cat").value;
+  if ($("house").value) p.house_type = $("house").value;
+  [["annual_income","income"],["land_acres","land"],["monthly_pension","pension"]].forEach(([k, i]) => { const v = num(i); if (v !== undefined) p[k] = v; });
+  TRI.forEach(([k]) => { const v = $("t_" + k).value; if (v) p[k] = v === "true"; });
+  p.existing_benefits = [...document.querySelectorAll("#benefits input:checked")].map(c => c.value);
+  const ms = [...document.querySelectorAll("#members .m")].map(r => {
+    const [age, work] = r.querySelectorAll("input");
+    return {age: age.value === "" ? null : Number(age.value), gender: r.querySelector("select").value || null, occupation: work.value.trim() || null};
+  }).filter(m => m.age !== null || m.gender || m.occupation);
+  if (ms.length) p.members = ms;
+  return p;
+}
+function fillForm(p) {                // a draft replaces the form, so nothing stale from an earlier case survives
+  resetForm();
+  const set = (id, v) => { if (v !== undefined && v !== null) $(id).value = v; };
+  set("area", p.area); set("income", p.annual_income); set("land", p.land_acres); set("cat", p.category); set("house", p.house_type); set("pension", p.monthly_pension);
+  TRI.forEach(([k]) => { if (typeof p[k] === "boolean") $("t_" + k).value = String(p[k]); });
+  document.querySelectorAll("#benefits input").forEach(c => c.checked = (p.existing_benefits || []).includes(c.value));
+  if (p.members && p.members.length) { $("members").innerHTML = ""; p.members.forEach(addMember); }
+}
+$("parseBtn").onclick = busy($("parseBtn"), async () => {
+  $("parseOut").innerHTML = "";
+  if (!$("notes").value.trim()) { $("parseOut").innerHTML = `<div class="msg bad">Type some notes first.</div>`; return; }
+  try {
+    const r = await post("/api/eligibility/parse", {text: $("notes").value});
+    fillForm(r.profile);
+    const ev = Object.entries(r.evidence).map(([k, v]) => `<li><b>${esc(k)}</b>: ${esc(v)}</li>`).join("");
+    $("parseOut").innerHTML = `<div class="notice">${esc(r.note)} Check every field before you press Check eligibility.</div>` +
+      (ev ? `<details open><summary>What the tool read from your notes</summary><ul>${ev}</ul></details>` : "") + r.warnings.map(w => `<div class="notice">${esc(w)}</div>`).join("");
+  } catch (e) { $("parseOut").innerHTML = `<div class="msg bad">${esc(e.message)}</div>`; }
+});
+
+const VERDICT = {eligible: "Looks eligible", not_eligible: "Not eligible", needs_info: "Need more information", already_receiving: "Already receiving"};
+const RES = {pass: "Met", fail: "Not met", unknown: "Unknown"};
+const ruleHtml = r => `<li><span class="r-${esc(r.result)}">${esc(RES[r.result] || r.result)}</span><span>${esc(r.description)}<br><span class="small">${esc(r.detail || "")}</span></span>` +
+  (r.children ? `<ul>${r.children.map(ruleHtml).join("")}</ul>` : "") + `</li>`;
+const link = u => /^https?:\/\//.test(u || "") ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>` : esc(u || "");
+$("checkBtn").onclick = busy($("checkBtn"), async () => {
+  $("checkErr").textContent = "";
+  try {
+    const r = await post("/api/eligibility/check", {profile: readProfile(), scheme_id: $("which").value || null});
+    $("results").innerHTML = r.results.map(s => `<article class="scheme">
+      <div class="sh"><h3>${esc(s.name)}</h3><span class="badge ${esc(s.verdict)}">${esc(VERDICT[s.verdict] || s.verdict)}</span></div>
+      <p class="small">${esc(s.summary)}</p>
+      <ul class="rules">${s.rules.map(ruleHtml).join("")}</ul>
+      ${s.missing_fields.length ? `<div class="notice">Still needed: ${s.missing_fields.map(esc).join(", ")}</div>` : ""}
+      <details><summary>Documents to carry</summary><ul>${s.documents.map(d => `<li>${esc(d)}</li>`).join("")}</ul></details>
+      <details><summary>How to apply</summary><ol>${s.steps.map(d => `<li>${esc(d)}</li>`).join("")}</ol></details>
+      ${s.review_note ? `<div class="notice">${esc(s.review_note)}</div>` : ""}
+      <p class="small">Rules version ${esc(s.version)}. Official source: ${link(s.source)}</p></article>`).join("") + `<p class="small">${esc(r.note)}</p>`;
+  } catch (e) { $("checkErr").textContent = e.message; }
+});
+J("/api/schemes").then(list => {
+  list.forEach(s => $("which").insertAdjacentHTML("beforeend", `<option value="${esc(s.id)}">${esc(s.name)}</option>`));
+  [...list.map(s => [s.id, s.name]), ["govt_health", "Another government health cover (CGHS / ESIS)"]].forEach(([id, n]) =>
+    $("benefits").insertAdjacentHTML("beforeend", `<label><input type="checkbox" value="${esc(id)}"> ${esc(n)}</label>`));
+}).catch(e => $("checkErr").textContent = e.message);
+
+/* ledger */
+let brokenAt = null, chainData = [], shown = 100;
+async function loadLedger() {
+  const [chain, entries] = await Promise.all([all("/api/audit/chain"), all("/api/audit/entries")]);
+  chainData = chain; renderChain();
+  $("entries").innerHTML = `<tr><th>Project</th><th>Panchayat</th><th>Month</th><th>Disbursed</th><th>Spent</th><th>Milestones</th><th>Attendance</th><th>Corrected</th></tr>` +
+    entries.map(e => { const d = e.data; return `<tr><td>${esc(d.project_id)}</td><td>${esc(d.panchayat)}</td><td>${esc(d.period)}</td><td>${inr(d.funds_disbursed)}</td><td>${inr(d.funds_spent)}</td><td>${esc(d.milestones_completed)}/${esc(d.milestones_planned)}</td><td>${esc(d.attendance_present)}/${esc(d.attendance_expected)}</td><td>${e.corrections.length ? e.corrections.length + " time(s)" : "No"}</td></tr>`; }).join("");
+  try { $("head").textContent = (await J("/api/audit/checkpoint")).head_hash; } catch (e) { $("head").textContent = "no records yet"; }
+}
+function renderChain() {
+  const slice = chainData.slice(0, shown);
+  $("chainCount").textContent = chainData.length ? `(${chainData.length} records)` : "";
+  $("chain").innerHTML = chainData.length ? slice.map(r => {
+    const p = r.payload, bad = brokenAt !== null && r.idx >= brokenAt;
+    const what = r.type === "entry" ? `${esc(p.project_id)} in ${esc(p.panchayat)}, ${esc(p.period)}: spent Rs ${inr(p.funds_spent)} of Rs ${inr(p.funds_disbursed)}`
+      : `Correction to record ${esc((chainData.find(x => x.record_id === r.ref_record_id) || {}).idx ?? "?")}: ${Object.entries(p.changes || {}).map(([k, v]) => `${esc(k)} → ${esc(v)}`).join(", ")}. Reason: ${esc(p.reason)}`;
+    return `<div class="block ${bad ? "broken" : ""}"><b>Record ${esc(r.idx)}</b> <span class="small">${esc(r.type)} by ${esc(r.actor_id)} at ${esc(r.timestamp)}</span><br>${what}
+      <div class="small">Fingerprint <code class="h" title="${esc(r.hash)}">${short(r.hash)}</code> built from previous <code class="h" title="${esc(r.prev_hash)}">${short(r.prev_hash)}</code></div></div>`;
+  }).join("") : `<p class="hint">No records yet. Workers can add entries from the Staff tab.</p>`;
+  $("chainMore").innerHTML = chainData.length > shown ? `<button class="btn alt" id="moreBtn">Show more (${chainData.length - shown} left)</button>` : "";
+  if ($("moreBtn")) $("moreBtn").onclick = () => { shown += 100; renderChain(); };
+}
+$("reloadChain").onclick = busy($("reloadChain"), async () => { brokenAt = null; $("verifyOut").innerHTML = ""; try { await loadLedger(); } catch (e) { $("verifyOut").innerHTML = `<div class="banner bad">${esc(e.message)}</div>`; } });
+$("verifyBtn").onclick = busy($("verifyBtn"), async () => {
+  let v;
+  try { v = await J("/api/audit/verify"); } catch (e) { $("verifyOut").innerHTML = `<div class="banner bad">Could not run the check: ${esc(e.message)}</div>`; return; }
+  brokenAt = v.records.ok ? null : v.records.first_broken_index;
+  let html = v.ok ? `<div class="banner ok">All ${esc(v.records.length)} records and ${esc(v.activity_log.length)} activity entries are consistent.</div>`
+    : `<div class="banner bad">Integrity check failed.${v.records.ok ? "" : ` Record ${esc(v.records.first_broken_index)}: ${esc(v.records.reason)}. Every record after it can no longer be trusted.`}${v.activity_log.ok ? "" : ` The activity log was altered (first bad entry ${esc(v.activity_log.first_broken_index)}).`}</div>`;
+  if (!v.anchored) html += `<div class="notice">No signed checkpoint exists yet, so this only proves the records agree with each other. Someone with database access could rewrite the whole chain unnoticed. An official should sign a checkpoint and publish its fingerprint outside this server.</div>`;
+  v.checkpoints.forEach(c => html += `<div class="banner ${c.ok ? "ok" : "bad"}">Checkpoint at record ${esc(c.head_idx)} signed by ${esc(c.signed_by || "nobody")} (${esc(c.created_at)}): ${c.ok ? "still matches" : esc(c.reason)}</div>`);
+  $("verifyOut").innerHTML = html;
+  try { await loadLedger(); } catch (e) {}
+});
+
+/* staff */
+const NUMF = ["funds_disbursed","funds_spent","milestones_planned","milestones_completed","attendance_expected","attendance_present"];
+let entryMap = {};
+$("c_field").innerHTML = [...NUMF, "panchayat", "period", "remarks"].map(f => `<option>${f}</option>`).join("");
+function prefill() { const e = entryMap[$("c_rec").value]; $("c_val").value = e && e.data[$("c_field").value] !== undefined ? e.data[$("c_field").value] : ""; }
+$("c_rec").onchange = $("c_field").onchange = prefill;
+async function loadEntries() {
+  const es = await all("/api/audit/entries"), keep = $("c_rec").value;
+  entryMap = Object.fromEntries(es.map(e => [e.record_id, e]));
+  $("c_rec").innerHTML = es.map(e => `<option value="${esc(e.record_id)}">${esc(e.data.project_id)} (${esc(e.data.period)}) by ${esc(e.actor_id)}</option>`).join("");
+  if (entryMap[keep]) $("c_rec").value = keep;
+  prefill();
+}
+$("addEntry").onclick = busy($("addEntry"), async () => {
+  const n = id => $(id).value === "" ? null : Number($(id).value);
+  const p = {project_id: $("e_project").value.trim(), panchayat: $("e_pan").value.trim(), period: $("e_period").value.trim(), funds_disbursed: n("e_disb"),
+    funds_spent: n("e_spent"), milestones_planned: n("e_mp"), milestones_completed: n("e_mc"), attendance_expected: n("e_ae"), attendance_present: n("e_ap")};
+  if ($("e_rem").value.trim()) p.remarks = $("e_rem").value.trim();
+  try {
+    const r = await post("/api/audit/entries", {payload: p}), a = r.anomaly;
+    msg("entryMsg", true, `Entry added as record ${r.idx}.` + (a && a.flagged ? " Flagged for official review: " + a.reasons.join("; ") : "") + (a && a.scoring_failed ? " The entry was saved, but the automatic check could not run." : ""));
+    ["e_project","e_pan","e_period","e_disb","e_spent","e_mp","e_mc","e_ae","e_ap","e_rem"].forEach(i => $(i).value = "");
+    loadEntries().catch(() => {});
+  } catch (e) { msg("entryMsg", false, e.message); }
+});
+$("corrBtn").onclick = busy($("corrBtn"), async () => {
+  const f = $("c_field").value, raw = $("c_val").value.trim(), isNum = NUMF.includes(f);
+  if (!$("c_rec").value) return msg("corrMsg", false, "There is no entry to correct yet.");
+  if (raw === "" || (isNum && !isFinite(Number(raw)))) return msg("corrMsg", false, isNum ? "Enter a number for " + f + "." : f + " cannot be empty.");
+  try {
+    const r = await post(`/api/audit/entries/${encodeURIComponent($("c_rec").value)}/correct`, {changes: {[f]: isNum ? Number(raw) : raw}, reason: $("c_reason").value});
+    msg("corrMsg", true, `Correction added as record ${r.idx}.` + (r.anomaly && r.anomaly.flagged ? " The entry is still flagged: " + r.anomaly.reasons.join("; ") : ""));
+    $("c_reason").value = ""; loadEntries().catch(() => {});
+  } catch (e) { msg("corrMsg", false, e.message); }
+});
+const ABADGE = {open: "needs_info", auto_cleared: "eligible", reviewed: "eligible", dismissed: "eligible", escalated: "not_eligible"};
+async function loadAnomalies() {
+  try {
+    const [list, es] = await Promise.all([J("/api/audit/anomalies"), all("/api/audit/entries")]);
+    const byId = Object.fromEntries(es.map(e => [e.record_id, e]));
+    $("offMsg").textContent = ""; $("actOut").innerHTML = "";
+    $("anomList").innerHTML = list.length ? list.map(a => { const e = byId[a.record_id], id = esc(a.record_id); return `<div class="scheme"><b>${e ? esc(e.data.project_id) + " (" + esc(e.data.period) + ")" : "Entry " + esc(a.record_id.slice(0, 8))}</b>
+      <span class="badge ${ABADGE[a.status] || "needs_info"}">${esc(a.status.replace("_", " "))}</span> <span class="small">score ${esc(a.score)}</span>
+      <ul>${a.reasons.map(r => `<li>${esc(r)}</li>`).join("")}</ul>
+      ${a.status === "open" ? ["reviewed:Mark reviewed", "escalated:Escalate", "dismissed:Dismiss"].map(x => `<button class="btn alt" data-id="${id}" data-s="${x.split(":")[0]}">${x.split(":")[1]}</button>`).join("") : `<span class="small">${a.reviewed_by ? "by " + esc(a.reviewed_by) : "closed automatically"}${a.review_note ? ": " + esc(a.review_note) : ""}</span>`}
+      ${a.history && a.history.length ? `<details><summary>History (${a.history.length})</summary><ul>${a.history.map(h => `<li class="small">${esc(h.timestamp)}: ${esc(h.status)} by ${esc(h.actor_id)}${h.note ? " (" + esc(h.note) + ")" : ""}</li>`).join("")}</ul></details>` : ""}</div>`; }).join("")
+      : `<p class="hint">Nothing flagged.</p>`;
+    $("anomList").querySelectorAll("button[data-id]").forEach(b => b.onclick = async () => {
+      const note = prompt("Add a short note for the record (optional)"); if (note === null) return;
+      b.disabled = true;
+      try { await post(`/api/audit/anomalies/${encodeURIComponent(b.dataset.id)}/review`, {status: b.dataset.s, note: note.slice(0, 500)}); await loadAnomalies(); }
+      catch (e) { b.disabled = false; msg("offMsg", false, e.message); }
+    });
+  } catch (e) { msg("offMsg", false, e.message); }
+}
+$("loadAnom").onclick = busy($("loadAnom"), loadAnomalies);
+$("signCp").onclick = busy($("signCp"), async () => {
+  try { const c = await post("/api/audit/checkpoint", {}); msg("offMsg", true, `Checkpoint signed at record ${c.head_idx}. Fingerprint ${c.head_hash}. Publish it outside this server.`); }
+  catch (e) { msg("offMsg", false, e.message); }
+});
+$("loadAct").onclick = busy($("loadAct"), async () => {
+  try {
+    const r = await api("/api/audit/activity?limit=200"); $("anomList").innerHTML = ""; $("offMsg").textContent = "";
+    $("actOut").innerHTML = `<p class="small">Newest first. Showing ${r.b.length} of ${r.total}.</p><table><tr><th>#</th><th>Time</th><th>Who</th><th>What</th><th>Detail</th></tr>` +
+      r.b.map(x => `<tr><td>${esc(x.idx)}</td><td>${esc(x.timestamp)}</td><td>${esc(x.actor_id)}</td><td>${esc(x.action)}</td><td class="small">${esc(Object.entries(x.detail || {}).map(([k, v]) => k + ": " + (typeof v === "object" ? JSON.stringify(v) : v)).join(", "))}</td></tr>`).join("") + `</table>`;
+  } catch (e) { msg("offMsg", false, e.message); }
+});
+</script>
+</body>
+</html>
